@@ -15,11 +15,15 @@ Aplikasi buku harian (diary) berbasis mobile dengan fitur CRUD yang terhubung ke
 
 ## Fitur
 
-- **Read** – menampilkan daftar diary dan detail diary
+- **Read** – menampilkan daftar diary dan detail diary (lengkap dengan waktu `created_at`)
 - **Create** – menambah diary baru (judul, isi, mood)
 - **Update** – mengubah diary
 - **Delete** – menghapus diary (dengan konfirmasi)
-- **Favorit** – menandai diary favorit dan melihatnya di tab Favorit
+- **Favorite** – tombol hati menyimpan nilai `liked` ke MySQL lewat `PUT`; tab **Favorit** hanya menampilkan `liked = true`
+- **Validasi** – judul minimal 3 karakter (frontend dan backend)
+- **Pencarian** – `GET /api/diaries?search=kata` dan kolom cari di Home
+- **Anti klik berulang** – state `saving` / `deleting` menonaktifkan tombol saat request berjalan
+- **Konfirmasi keluar** – muncul peringatan jika meninggalkan form Edit yang belum disimpan
 
 ## Teknologi
 
@@ -57,7 +61,7 @@ mobile-programming/
 ### 2. Siapkan database
 1. Nyalakan MySQL.
 2. Buka phpMyAdmin, tab **SQL**.
-3. Jalankan seluruh isi `backend/schema.sql`.
+3. Jalankan seluruh isi `backend/schema.sql` (tabel `diaries` memiliki kolom `liked`).
 
 ### 3. Jalankan backend
 ```bash
@@ -93,10 +97,10 @@ Tekan **w** untuk membuka versi web.
 | Method | URL | Fungsi |
 |---|---|---|
 | GET | `/api/diaries` | Ambil semua diary |
+| GET | `/api/diaries?search=kata` | Cari diary (judul atau isi) |
 | GET | `/api/diaries/:id` | Ambil satu diary |
 | POST | `/api/diaries` | Tambah diary |
-| PUT | `/api/diaries/:id` | Ubah diary |
-| PATCH | `/api/diaries/:id/favorite` | Balik status favorit |
+| PUT | `/api/diaries/:id` | Ubah diary (termasuk `liked`) |
 | DELETE | `/api/diaries/:id` | Hapus diary |
 
 ## Alur Data

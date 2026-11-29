@@ -12,14 +12,15 @@ export function showMessage(title: string, message: string) {
 export function confirmAction(
   title: string,
   message: string,
-  onYes: () => void
+  onYes: () => void,
+  confirmText = "Ya"
 ) {
   if (Platform.OS === "web") {
     if (window.confirm(`${title}\n\n${message}`)) onYes();
   } else {
     Alert.alert(title, message, [
       { text: "Batal", style: "cancel" },
-      { text: "Ya, hapus", style: "destructive", onPress: onYes },
+      { text: confirmText, style: "destructive", onPress: onYes },
     ]);
   }
 }

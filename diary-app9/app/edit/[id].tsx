@@ -1,3 +1,4 @@
+import { useLocalSearchParams, usePreventRemove, useRouter } from "expo-router";
 import { useState } from "react";
 import {
   Pressable,
@@ -7,12 +8,13 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { confirmAction, showMessage } from "../../src/dialog";
 import { editDiary } from "../../src/diarySlice";
 import { useAppDispatch, useAppSelector } from "../../src/hooks";
-import { showMessage } from "../../src/dialog";
 import MoodPicker from "../../src/MoodPicker";
 import { cardShadow, colors } from "../../src/theme";
+
+const MIN_TITLE = 3;
 
 export default function EditScreen() {
   const router = useRouter();
@@ -22,18 +24,43 @@ export default function EditScreen() {
   const entry = useAppSelector((state) =>
     state.diary.entries.find((item) => item.id === Number(id))
   );
+  const saving = useAppSelector((state) => state.diary.saving);
 
   const [title, setTitle] = useState(entry?.title || "");
   const [body, setBody] = useState(entry?.body || "");
   const [mood, setMood] = useState(entry?.mood || "😊");
+
+  // true bila isi form berbeda dari data tersimpan
+  const dirty =
+    !!entry &&
+    (title !== entry.title || body !== entry.body || mood !== entry.mood);
+
+  // Konfirmasi jika user meninggalkan form Edit yang belum disimpan
+  const disablePrevention = usePreventRemove(dirty, ({ repeat }) => {
+    confirmAction(
+      "Perubahan belum disimpan",
+      "Jika keluar sekarang, perubahan akan hilang. Yakin ingin keluar?",
+      () => {
+        disablePrevention();
+        repeat(); // lanjutkan aksi keluar yang tadi ditahan
+      },
+      "Ya, keluar"
+    );
+  });
 
   if (!entry) {
     return <Text style={{ padding: 16 }}>Diary tidak ditemukan.</Text>;
   }
 
   const save = async () => {
-    if (!title.trim() || !body.trim()) {
-      showMessage("Validasi", "Judul dan isi wajib diisi");
+    if (saving) return; // cegah klik berulang
+
+    if (title.trim().length < MIN_TITLE) {
+      showMessage("Validasi", `Judul minimal ${MIN_TITLE} karakter`);
+      return;
+    }
+    if (!body.trim()) {
+      showMessage("Validasi", "Isi diary wajib diisi");
       return;
     }
 
@@ -46,16 +73,19 @@ export default function EditScreen() {
             diary_date: entry.diary_date,
             body: body.trim(),
             mood,
+            liked: entry.liked, // pertahankan status favorit
           },
         })
       ).unwrap();
 
+      disablePrevention(); // sudah tersimpan, tidak perlu konfirmasi
       router.replace({
         pathname: "/detail/[id]",
         params: { id: String(entry.id) },
       });
-    } catch {
-      showMessage("Error", "Gagal mengubah diary");
+    } catch (e) {
+      const msg = (e as { message?: string })?.message;
+      showMessage("Error", msg || "Gagal mengubah diary");
     }
   };
 
@@ -65,14 +95,20 @@ export default function EditScreen() {
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.card}>
-        <Text style={styles.label}>Judul</Text>
-        <TextInput value={title} onChangeText={setTitle} style={styles.input} />
+        <Text style={styles.label}>Judul (minimal {MIN_TITLE} karakter)</Text>
+        <TextInput
+          value={title}
+          onChangeText={setTitle}
+          editable={!saving}
+          style={styles.input}
+        />
 
         <Text style={styles.label}>Cerita</Text>
         <TextInput
           value={body}
           onChangeText={setBody}
           multiline
+          editable={!saving}
           style={[styles.input, styles.body]}
         />
 
@@ -80,8 +116,14 @@ export default function EditScreen() {
         <MoodPicker value={mood} onChange={setMood} />
       </View>
 
-      <Pressable style={styles.button} onPress={save}>
-        <Text style={styles.buttonText}>Simpan Perubahan</Text>
+      <Pressable
+        style={[styles.button, saving && styles.buttonDisabled]}
+        onPress={save}
+        disabled={saving}
+      >
+        <Text style={styles.buttonText}>
+          {saving ? "Menyimpan..." : "Simpan Perubahan"}
+        </Text>
       </Pressable>
     </ScrollView>
   );
@@ -114,5 +156,6 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
   },
+  buttonDisabled: { opacity: 0.55 },
   buttonText: { color: colors.white, fontWeight: "800", fontSize: 16 },
 });

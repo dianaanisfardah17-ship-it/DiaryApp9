@@ -2,14 +2,28 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import type { Diary } from "./api";
-import { toggleFav } from "./diarySlice";
-import { useAppDispatch } from "./hooks";
+import { toggleLiked } from "./diarySlice";
+import { useAppDispatch, useAppSelector } from "./hooks";
+import { showMessage } from "./dialog";
 import { cardShadow, colors, moodTint } from "./theme";
 
 export default function DiaryCard({ item }: { item: Diary }) {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const fav = item.is_favorite === 1;
+  const togglingId = useAppSelector((state) => state.diary.togglingId);
+
+  const liked = item.liked === 1;
+  const busy = togglingId === item.id; // cegah ditekan berulang saat request berjalan
+
+  const onLike = async () => {
+    if (busy) return;
+    try {
+      await dispatch(toggleLiked(item)).unwrap();
+    } catch (e) {
+      const msg = (e as { message?: string })?.message;
+      showMessage("Gagal", msg || "Favorit gagal diubah. Cek koneksi ke backend.");
+    }
+  };
 
   return (
     <Pressable
@@ -37,13 +51,14 @@ export default function DiaryCard({ item }: { item: Diary }) {
 
       <Pressable
         hitSlop={10}
-        onPress={() => dispatch(toggleFav(item.id))}
-        style={[styles.heart, fav && styles.heartActive]}
+        disabled={busy}
+        onPress={onLike}
+        style={[styles.heart, liked && styles.heartActive, busy && { opacity: 0.5 }]}
       >
         <Ionicons
-          name={fav ? "heart" : "heart-outline"}
+          name={liked ? "heart" : "heart-outline"}
           size={22}
-          color={fav ? colors.accent : colors.muted}
+          color={liked ? colors.accent : colors.muted}
         />
       </Pressable>
     </Pressable>

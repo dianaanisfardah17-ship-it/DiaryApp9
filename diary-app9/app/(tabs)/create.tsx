@@ -9,23 +9,32 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { addDiary } from "../../src/diarySlice";
-import { useAppDispatch } from "../../src/hooks";
+import { useAppDispatch, useAppSelector } from "../../src/hooks";
 import { showMessage } from "../../src/dialog";
 import Header from "../../src/Header";
 import MoodPicker from "../../src/MoodPicker";
 import { cardShadow, colors } from "../../src/theme";
 
+const MIN_TITLE = 3;
+
 export default function CreateScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const saving = useAppSelector((state) => state.diary.saving);
 
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [mood, setMood] = useState("😊");
 
   const save = async () => {
-    if (!title.trim() || !body.trim()) {
-      showMessage("Validasi", "Judul dan isi wajib diisi");
+    if (saving) return; // cegah klik berulang
+
+    if (title.trim().length < MIN_TITLE) {
+      showMessage("Validasi", `Judul minimal ${MIN_TITLE} karakter`);
+      return;
+    }
+    if (!body.trim()) {
+      showMessage("Validasi", "Isi diary wajib diisi");
       return;
     }
 
@@ -43,8 +52,9 @@ export default function CreateScreen() {
       setBody("");
       setMood("😊");
       router.replace("/");
-    } catch {
-      showMessage("Error", "Diary gagal disimpan");
+    } catch (e) {
+      const msg = (e as { message?: string })?.message;
+      showMessage("Error", msg || "Diary gagal disimpan");
     }
   };
 
@@ -56,12 +66,13 @@ export default function CreateScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.card}>
-          <Text style={styles.label}>Judul</Text>
+          <Text style={styles.label}>Judul (minimal {MIN_TITLE} karakter)</Text>
           <TextInput
             value={title}
             onChangeText={setTitle}
             placeholder="Judul diary"
             placeholderTextColor={colors.muted}
+            editable={!saving}
             style={styles.input}
           />
 
@@ -72,6 +83,7 @@ export default function CreateScreen() {
             placeholder="Tulis ceritamu di sini..."
             placeholderTextColor={colors.muted}
             multiline
+            editable={!saving}
             style={[styles.input, styles.body]}
           />
 
@@ -79,8 +91,14 @@ export default function CreateScreen() {
           <MoodPicker value={mood} onChange={setMood} />
         </View>
 
-        <Pressable style={styles.button} onPress={save}>
-          <Text style={styles.buttonText}>Simpan Diary</Text>
+        <Pressable
+          style={[styles.button, saving && styles.buttonDisabled]}
+          onPress={save}
+          disabled={saving}
+        >
+          <Text style={styles.buttonText}>
+            {saving ? "Menyimpan..." : "Simpan Diary"}
+          </Text>
         </Pressable>
       </ScrollView>
     </View>
@@ -115,5 +133,6 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
   },
+  buttonDisabled: { opacity: 0.55 },
   buttonText: { color: colors.white, fontWeight: "800", fontSize: 16 },
 });

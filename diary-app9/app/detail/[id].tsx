@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { removeDiary, toggleFav } from "../../src/diarySlice";
+import { removeDiary, toggleLiked } from "../../src/diarySlice";
 import { useAppDispatch, useAppSelector } from "../../src/hooks";
 import { confirmAction, showMessage } from "../../src/dialog";
 import { cardShadow, colors, moodTint } from "../../src/theme";
@@ -14,24 +14,44 @@ export default function DetailScreen() {
   const entry = useAppSelector((state) =>
     state.diary.entries.find((item) => item.id === Number(id))
   );
+  const deleting = useAppSelector((state) => state.diary.deleting);
+  const togglingId = useAppSelector((state) => state.diary.togglingId);
 
   if (!entry) {
     return <Text style={{ padding: 16 }}>Diary tidak ditemukan.</Text>;
   }
 
-  const fav = entry.is_favorite === 1;
+  const liked = entry.liked === 1;
+  const toggling = togglingId === entry.id;
 
   const doRemove = async () => {
+    if (deleting) return;
     try {
       await dispatch(removeDiary(entry.id)).unwrap();
       router.replace("/");
-    } catch {
-      showMessage("Error", "Gagal menghapus diary");
+    } catch (e) {
+      const msg = (e as { message?: string })?.message;
+      showMessage("Error", msg || "Gagal menghapus diary");
     }
   };
 
   const remove = () =>
-    confirmAction("Hapus diary?", "Diary ini akan dihapus permanen.", doRemove);
+    confirmAction(
+      "Hapus diary?",
+      "Diary ini akan dihapus permanen.",
+      doRemove,
+      "Ya, hapus"
+    );
+
+  const like = async () => {
+    if (toggling) return;
+    try {
+      await dispatch(toggleLiked(entry)).unwrap();
+    } catch (e) {
+      const msg = (e as { message?: string })?.message;
+      showMessage("Gagal", msg || "Favorit gagal diubah");
+    }
+  };
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -41,16 +61,17 @@ export default function DetailScreen() {
         <Text style={styles.date}>{entry.diary_date}</Text>
 
         <Pressable
-          style={[styles.favBtn, fav && styles.favBtnActive]}
-          onPress={() => dispatch(toggleFav(entry.id))}
+          style={[styles.favBtn, liked && styles.favBtnActive, toggling && { opacity: 0.5 }]}
+          onPress={like}
+          disabled={toggling}
         >
           <Ionicons
-            name={fav ? "heart" : "heart-outline"}
+            name={liked ? "heart" : "heart-outline"}
             size={18}
-            color={fav ? colors.white : colors.accent}
+            color={liked ? colors.white : colors.accent}
           />
-          <Text style={[styles.favText, fav && { color: colors.white }]}>
-            {fav ? "Favorit" : "Tambah ke favorit"}
+          <Text style={[styles.favText, liked && { color: colors.white }]}>
+            {liked ? "Favorit" : "Tambah ke favorit"}
           </Text>
         </Pressable>
       </View>
@@ -59,8 +80,14 @@ export default function DetailScreen() {
         <Text style={styles.body}>{entry.body}</Text>
       </View>
 
+      <View style={styles.metaRow}>
+        <Ionicons name="time-outline" size={16} color={colors.muted} />
+        <Text style={styles.meta}>Dibuat pada: {entry.created_at}</Text>
+      </View>
+
       <Pressable
-        style={styles.edit}
+        style={[styles.edit, deleting && styles.disabled]}
+        disabled={deleting}
         onPress={() =>
           router.push({
             pathname: "/edit/[id]",
@@ -72,9 +99,15 @@ export default function DetailScreen() {
         <Text style={styles.white}>Edit</Text>
       </Pressable>
 
-      <Pressable style={styles.delete} onPress={remove}>
+      <Pressable
+        style={[styles.delete, deleting && styles.disabled]}
+        onPress={remove}
+        disabled={deleting}
+      >
         <Ionicons name="trash-outline" size={20} color={colors.danger} />
-        <Text style={styles.deleteText}>Hapus</Text>
+        <Text style={styles.deleteText}>
+          {deleting ? "Menghapus..." : "Hapus"}
+        </Text>
       </Pressable>
     </ScrollView>
   );
@@ -119,6 +152,13 @@ const styles = StyleSheet.create({
     ...cardShadow,
   },
   body: { fontSize: 16, lineHeight: 26, color: colors.text },
+  metaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  meta: { color: colors.muted, fontSize: 13 },
   edit: {
     flexDirection: "row",
     justifyContent: "center",
@@ -138,6 +178,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.danger,
   },
+  disabled: { opacity: 0.5 },
   white: { color: colors.white, fontWeight: "800", fontSize: 16 },
   deleteText: { color: colors.danger, fontWeight: "800", fontSize: 16 },
 });

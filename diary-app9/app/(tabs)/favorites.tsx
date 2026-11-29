@@ -6,7 +6,8 @@ import { colors } from "../../src/theme";
 
 export default function FavoritesScreen() {
   const entries = useAppSelector((state) => state.diary.entries);
-  const favorites = entries.filter((e) => e.is_favorite === 1);
+  // Favorites Screen: hanya diary dengan liked = true (1)
+  const favorites = entries.filter((item) => item.liked === 1);
 
   return (
     <View style={styles.container}>

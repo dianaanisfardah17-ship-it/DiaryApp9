@@ -18,15 +18,31 @@ const db = mysql.createPool({
   charset: "utf8mb4",
 });
 
+// Validasi judul: minimal 3 karakter (spasi di awal/akhir tidak dihitung)
+const MIN_TITLE = 3;
+const titleValid = (title) => String(title ?? "").trim().length >= MIN_TITLE;
+
 // Test server
 app.get("/", (req, res) => {
   res.json({ message: "Diary API aktif" });
 });
 
-// READ semua diary
+// READ semua diary, atau cari: GET /api/diaries?search=kata
 app.get("/api/diaries", async (req, res) => {
   try {
-    const [rows] = await db.query("SELECT * FROM diaries ORDER BY id DESC");
+    const search = String(req.query.search ?? "").trim();
+    let rows;
+    if (search) {
+      const like = `%${search}%`;
+      [rows] = await db.execute(
+        `SELECT * FROM diaries
+         WHERE title LIKE ? OR body LIKE ?
+         ORDER BY id DESC`,
+        [like, like]
+      );
+    } else {
+      [rows] = await db.query("SELECT * FROM diaries ORDER BY id DESC");
+    }
     res.json(rows);
   } catch (error) {
     console.error(error);
@@ -57,10 +73,15 @@ app.post("/api/diaries", async (req, res) => {
     if (!title || !diary_date || !body) {
       return res.status(400).json({ message: "Data belum lengkap" });
     }
+    if (!titleValid(title)) {
+      return res
+        .status(400)
+        .json({ message: `Judul minimal ${MIN_TITLE} karakter` });
+    }
     const [result] = await db.execute(
       `INSERT INTO diaries (title, diary_date, body, mood)
        VALUES (?, ?, ?, ?)`,
-      [title, diary_date, body, mood || "😊"]
+      [String(title).trim(), diary_date, body, mood || "😊"]
     );
     const [rows] = await db.execute("SELECT * FROM diaries WHERE id = ?", [
       result.insertId,
@@ -72,18 +93,40 @@ app.post("/api/diaries", async (req, res) => {
   }
 });
 
-// UPDATE
+// UPDATE (termasuk nilai liked untuk fitur Favorite)
 app.put("/api/diaries/:id", async (req, res) => {
   try {
-    const { title, diary_date, body, mood } = req.body;
+    const { title, diary_date, body, mood, liked } = req.body;
     if (!title || !diary_date || !body) {
       return res.status(400).json({ message: "Data belum lengkap" });
     }
+    if (!titleValid(title)) {
+      return res
+        .status(400)
+        .json({ message: `Judul minimal ${MIN_TITLE} karakter` });
+    }
+
+    // liked boleh dikirim true/false atau 1/0; jika tidak dikirim, nilai lama dipertahankan
+    const likedValue =
+      liked === undefined || liked === null
+        ? null
+        : liked === true || liked === 1 || liked === "1"
+        ? 1
+        : 0;
+
     await db.execute(
       `UPDATE diaries
-       SET title = ?, diary_date = ?, body = ?, mood = ?
+       SET title = ?, diary_date = ?, body = ?, mood = ?,
+           liked = COALESCE(?, liked)
        WHERE id = ?`,
-      [title, diary_date, body, mood || "😊", req.params.id]
+      [
+        String(title).trim(),
+        diary_date,
+        body,
+        mood || "😊",
+        likedValue,
+        req.params.id,
+      ]
     );
     const [rows] = await db.execute("SELECT * FROM diaries WHERE id = ?", [
       req.params.id,
@@ -95,26 +138,6 @@ app.put("/api/diaries/:id", async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Gagal mengubah diary" });
-  }
-});
-
-// FAVORIT: balik status favorit (0 <-> 1)
-app.patch("/api/diaries/:id/favorite", async (req, res) => {
-  try {
-    const [result] = await db.execute(
-      "UPDATE diaries SET is_favorite = 1 - is_favorite WHERE id = ?",
-      [req.params.id]
-    );
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ message: "Diary tidak ditemukan" });
-    }
-    const [rows] = await db.execute("SELECT * FROM diaries WHERE id = ?", [
-      req.params.id,
-    ]);
-    res.json(rows[0]);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Gagal mengubah favorit" });
   }
 });
 
